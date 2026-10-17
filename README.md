@@ -12,7 +12,8 @@ Kavita、ComicRack、Komga などの漫画・電子書籍管理ソフトで利�
 - **見開きカバー対応**: アスペクト比から見開き画像を自動判定し、裏表紙側（右半分）から情報を取得
 - **OCRフォールバック**: バーコードがビニルカバー側にしかない書籍でも、印字されたISBN文字列をOCRで認識
 - **2段階API**: 楽天Books API（主）+ OpenBD API（副）で書誌データを取得
-- **D&D実行**: `.bat` ファイルに画像をドラッグ&ドロップするだけで生成
+- **EPUB対応**: バーコードの無い電子書籍は、OPF のタイトル・著者から国立国会図書館サーチで紙版の ISBN を検索
+- **D&D実行**: `.bat` ファイルに画像（または `.epub`）をドラッグ&ドロップするだけで生成
 
 ## 出力例
 
@@ -92,15 +93,35 @@ TESSERACT_CMD = r"C:\Program Files\Tesseract-OCR\tesseract.exe"  # ← インス
 
 ### D&D（推奨）
 
-`comicinfo_gen.bat` にカバー画像をドラッグ&ドロップ。
+`comicinfo_gen.bat` にカバー画像または `.epub` をドラッグ&ドロップ。
 
-画像と同じフォルダに `ComicInfo.xml` が生成されます。
+画像の場合は同じフォルダに `ComicInfo.xml` が生成されます。
 
 ### CLI
 
 ```cmd
-python comicinfo_gen.py <画像ファイルパス>
+python comicinfo_gen.py <画像ファイルパス または .epub>
 ```
+
+## EPUB について
+
+電子書籍のカバー画像はバーコード・ISBN が消されていることが多く、OPF の `dc:identifier` も UUID だけのことがほとんどなので、次の順で ISBN を探します。
+
+1. OPF の `dc:identifier` に ISBN があればそれを使う
+2. なければ OPF の `dc:title` と最初の `dc:creator` で国立国会図書館サーチ（OpenSearch、キー不要）を検索し、紙版の書誌から ISBN を取る
+   - 候補が複数あるときは、タイトル（+巻次）と出版社が OPF と一致するものを選ぶ
+   - それでも絞り込めなければ候補を表示して ISBN なしで続行
+
+ISBN が取れなかった場合や API で埋まらなかった項目は、OPF のタイトル・著者（1人目→Writer、2人目→CoverArtist）・出版社で補完します。
+生成した `ComicInfo.xml` は EPUB のルートに直接埋め込みます（EPUB ファイル自体を書き換えます）。
+
+- EPUB 内にすでに `ComicInfo.xml` がある場合は中身を引き継ぎます
+  - 既存の値はそのまま残し、空のタグと既存にないタグ（GTIN など）だけ新しい値で埋めます
+  - `Pages` や `Summary` など、このスクリプトが生成しないタグもそのまま残ります
+  - 既存の `ComicInfo.xml` が壊れていて読めない場合は、EPUB に手を加えずに終了します
+- 書き込みは一時ファイルで行い、検査が通ってから元の EPUB と差し替えます。途中で失敗しても元の EPUB は変わりません
+- `mimetype` の位置（先頭）と無圧縮はそのまま保たれ、ほかのファイルには手を加えません
+- リーダー等で EPUB を開いていると差し替えに失敗するので、閉じてから実行してください
 
 ## 入力画像について
 
@@ -143,7 +164,7 @@ python comicinfo_gen.py <画像ファイルパス>
 | CoverArtist | 楽天 `author` の `/` 分割[1] | あれば |
 | Year/Month/Day | 楽天 `salesDate` | パース |
 | Number | OpenBD `PartNumber` 末尾 | 目視確認推奨 |
-| GTIN | バーコード/OCRで取得したISBN | |
+| GTIN | バーコード/OCR（EPUBはOPF/NDL検索）で取得したISBN | |
 | Genre | （空タグ） | 手修正用 |
 | LanguageISO | `ja` | 固定 |
 | Manga | `YesAndRightToLeft` | 固定 |
@@ -165,6 +186,7 @@ MIT License
 
 - [楽天Books書籍検索API](https://webservice.rakuten.co.jp/documentation/books-book-search) — 楽天株式会社
 - [openBD](https://openbd.jp/) — 版元ドットコム + カーリル
+- [国立国会図書館サーチ API](https://ndlsearch.ndl.go.jp/help/api) — 国立国会図書館（EPUB の ISBN 検索）
 
 ## 参考
 
