@@ -12,3 +12,6 @@ venv/
 .idea/
 Thumbs.db
 desktop.ini
+
+# 動作確認用のサンプル（大きい画像・EPUB）
+sample/
